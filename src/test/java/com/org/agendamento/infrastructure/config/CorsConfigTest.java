@@ -27,6 +27,14 @@ class CorsConfigTest {
         assertThat(configuration.checkOrigin("https://origem-nao-autorizada.example")).isNull();
     }
 
+    @Test
+    void devePermitirPortaPadraoDoFrontendVite() {
+        CorsConfiguration configuration = configurar("http://localhost:5173");
+
+        assertThat(configuration.checkOrigin("http://localhost:5173"))
+                .isEqualTo("http://localhost:5173");
+    }
+
     private CorsConfiguration configurar(String allowedOrigins) {
         TestCorsRegistry registry = new TestCorsRegistry();
         new CorsConfig(allowedOrigins).addCorsMappings(registry);
