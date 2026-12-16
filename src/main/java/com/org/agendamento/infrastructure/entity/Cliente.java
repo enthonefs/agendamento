@@ -32,5 +32,8 @@ public class Cliente {
     @Column(name = "senha", nullable = false, length = 100)
     private String senha;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "perfil", length = 20)
+    private PerfilUsuario perfil;
 
 }

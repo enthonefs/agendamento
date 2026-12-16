@@ -3,6 +3,7 @@ package com.org.agendamento.business;
 import com.org.agendamento.business.dto.ClienteRequest;
 import com.org.agendamento.business.dto.LoginRequest;
 import com.org.agendamento.infrastructure.entity.Cliente;
+import com.org.agendamento.infrastructure.entity.PerfilUsuario;
 import com.org.agendamento.infrastructure.repository.ClienteRepository;
 import com.org.agendamento.infrastructure.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ public class ClienteService {
                 .nome(request.nome())
                 .telefone(request.telefone())
                 .senha(passwordEncoder.encode(request.senha()))
+                .perfil(PerfilUsuario.CLIENTE)
                 .build();
         return clienteRepository.save(cliente);
 

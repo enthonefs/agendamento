@@ -9,6 +9,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class ServicoService {
@@ -19,10 +21,16 @@ public class ServicoService {
         return servicoRepository.findAll(pageable);
     }
 
+    public List<Servico> buscarAtivos() {
+        return servicoRepository.findAll().stream().filter(Servico::estaAtivo).toList();
+    }
+
     public Servico criarServico(ServicoRequest request){
         Servico servico = Servico.builder()
                 .servico(request.servico())
                 .valor(request.valor())
+                .duracaoMinutos(request.duracaoMinutos())
+                .ativo(request.ativo() == null || request.ativo())
                 .build();
         return servicoRepository.save(servico);
     }
@@ -34,6 +42,12 @@ public class ServicoService {
 
         servicoAtual.setServico(request.servico());
         servicoAtual.setValor(request.valor());
+        if (request.duracaoMinutos() != null) {
+            servicoAtual.setDuracaoMinutos(request.duracaoMinutos());
+        }
+        if (request.ativo() != null) {
+            servicoAtual.setAtivo(request.ativo());
+        }
 
         return servicoRepository.saveAndFlush(servicoAtual);
 

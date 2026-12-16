@@ -1,6 +1,7 @@
 package com.org.agendamento.infrastructure.config;
 
 import com.org.agendamento.infrastructure.repository.ClienteRepository;
+import com.org.agendamento.infrastructure.entity.PerfilUsuario;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -31,7 +32,11 @@ public class SecurityConfig {
         return telefone -> clienteRepository.findByTelefone(telefone)
                 .map(cliente -> User.withUsername(cliente.getTelefone())
                         .password(cliente.getSenha())
-                        .roles("CLIENTE")
+                        // Registros antigos não tinham perfil e continuam sendo administrativos
+                        // durante a migração incremental do dashboard.
+                        .roles(cliente.getPerfil() == null
+                                ? PerfilUsuario.ADMIN.name()
+                                : cliente.getPerfil().name())
                         .build())
                 .orElseThrow(() -> new UsernameNotFoundException("Cliente não encontrado."));
     }
@@ -45,7 +50,18 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/cliente", "/cliente/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/barbeiro/ativos", "/servico", "/servico/ativos").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/disponibilidade").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/agendamento/meu").hasRole("CLIENTE")
+                        .requestMatchers(HttpMethod.GET, "/agendamento/meus").hasRole("CLIENTE")
+                        .requestMatchers(HttpMethod.GET, "/cliente", "/barbeiro", "/agendamento").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/agendamento/**").hasRole("ADMIN")
+                        .requestMatchers("/barbeiro/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/barbeiro", "/servico", "/agendamento").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/cliente/**", "/barbeiro/**", "/servico/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/cliente/**", "/barbeiro/**", "/servico/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/agendamento/**").hasRole("ADMIN")
                         .anyRequest().authenticated());
         return http.build();
     }

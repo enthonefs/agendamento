@@ -4,6 +4,7 @@ import com.org.agendamento.infrastructure.entity.Agendamento;
 import com.org.agendamento.infrastructure.entity.Barbeiro;
 import com.org.agendamento.infrastructure.entity.Cliente;
 import com.org.agendamento.infrastructure.entity.Servico;
+import com.org.agendamento.infrastructure.entity.PerfilUsuario;
 import com.org.agendamento.infrastructure.repository.AgendamentoRepository;
 import com.org.agendamento.infrastructure.repository.BarbeiroRepository;
 import com.org.agendamento.infrastructure.repository.ClienteRepository;
@@ -61,6 +62,7 @@ class ApiControllerIntegrationTest {
                 .nome("Cliente Teste")
                 .telefone(TELEFONE)
                 .senha(passwordEncoder.encode(SENHA))
+                .perfil(PerfilUsuario.ADMIN)
                 .build());
         barbeiro = barbeiroRepository.save(Barbeiro.builder().nome("Barbeiro Teste").ativo(true).build());
         servico = servicoRepository.save(Servico.builder().servico("Corte").valor(new java.math.BigDecimal("35.00")).build());
@@ -140,6 +142,73 @@ class ApiControllerIntegrationTest {
         mockMvc.perform(delete("/agendamento/{id}", agendamento.getId())
                         .with(httpBasic(TELEFONE, SENHA)))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void cadastroPublicoDeveCriarClienteSemAcessoAdministrativo() throws Exception {
+        mockMvc.perform(post("/cliente")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nome":"Cliente Portal","telefone":"81988888888","senha":"senha-nova"}
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/cliente").with(httpBasic("81988888888", "senha-nova")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/agendamento").param("data", "2099-01-01")
+                        .with(httpBasic("81988888888", "senha-nova")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void clienteDeveAgendarSemInformarClienteIdEConsultarSomenteOsPropriosAgendamentos() throws Exception {
+        Cliente clientePortal = clienteRepository.save(Cliente.builder()
+                .nome("Cliente Portal")
+                .telefone("81988888888")
+                .senha(passwordEncoder.encode("senha-nova"))
+                .perfil(PerfilUsuario.CLIENTE)
+                .build());
+
+        String horario = "2099-01-01T09:00:00";
+        String payloadLegado = String.format(
+                "{\"clienteId\":%d,\"servicoId\":%d,\"barbeiroId\":%d,\"horario\":\"%s\"}",
+                cliente.getId(), servico.getId(), barbeiro.getId(), horario);
+
+        mockMvc.perform(post("/agendamento")
+                        .with(httpBasic("81988888888", "senha-nova"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payloadLegado))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/agendamento/meu")
+                        .with(httpBasic("81988888888", "senha-nova"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format("""
+                                {"clienteId":%d,"servicoId":%d,"barbeiroId":%d,"horario":"%s"}
+                                """, cliente.getId(), servico.getId(), barbeiro.getId(), horario)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.cliente.id").value(clientePortal.getId()));
+
+        Agendamento agendamentoDoPortal = agendamentoRepository.findAll().getFirst();
+        clienteRepository.save(Cliente.builder()
+                .nome("Outro Cliente")
+                .telefone("81977777777")
+                .senha(passwordEncoder.encode("outra-senha"))
+                .perfil(PerfilUsuario.CLIENTE)
+                .build());
+
+        mockMvc.perform(delete("/agendamento/{id}", agendamentoDoPortal.getId())
+                        .with(httpBasic("81977777777", "outra-senha")))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/agendamento/meus").with(httpBasic("81977777777", "outra-senha")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+
+        mockMvc.perform(get("/agendamento/meus").with(httpBasic("81988888888", "senha-nova")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].cliente.id").value(clientePortal.getId()));
     }
 
     @Test

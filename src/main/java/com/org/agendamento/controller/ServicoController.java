@@ -11,6 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/servico")
 @RequiredArgsConstructor
@@ -21,6 +23,11 @@ public class ServicoController {
     @GetMapping
     public ResponseEntity<Page<ServicoResponse>> buscarTodos(Pageable pageable){
         return ResponseEntity.ok().body(service.buscarTodos(pageable).map(ServicoResponse::from));
+    }
+
+    @GetMapping("/ativos")
+    public ResponseEntity<List<ServicoResponse>> buscarAtivos() {
+        return ResponseEntity.ok(service.buscarAtivos().stream().map(ServicoResponse::from).toList());
     }
 
     @PostMapping

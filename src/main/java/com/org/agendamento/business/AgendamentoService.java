@@ -2,6 +2,7 @@ package com.org.agendamento.business;
 
 import com.org.agendamento.business.dto.AgendamentoRequest;
 import com.org.agendamento.business.dto.AtualizarAgendamentoRequest;
+import com.org.agendamento.business.dto.AgendamentoClienteRequest;
 import com.org.agendamento.infrastructure.entity.Barbeiro;
 import com.org.agendamento.infrastructure.repository.AgendamentoRepository;
 import com.org.agendamento.infrastructure.repository.BarbeiroRepository;
@@ -31,30 +32,46 @@ public class AgendamentoService {
     private final ClienteRepository clienteRepository;
     private final ServicoRepository servicoRepository;
     private final BarbeiroRepository barbeiroRepository;
+    private final DisponibilidadeService disponibilidadeService;
 
     @Transactional
     public Agendamento agendar(AgendamentoRequest request){
         Cliente cliente = clienteRepository.findById(request.clienteId()).orElseThrow(
                 () -> new ResourceNotFoundException("Cliente não encontrado."));
 
-        Servico servico = servicoRepository.findById(request.servicoId()).orElseThrow(
-                () -> new ResourceNotFoundException("Serviço indisponível."));
+        return agendar(cliente, request.servicoId(), request.barbeiroId(), request.horario());
+    }
 
-        Barbeiro barbeiro = barbeiroRepository.findById(request.barbeiroId()).orElseThrow(
+    @Transactional
+    public Agendamento agendarParaCliente(String telefone, AgendamentoClienteRequest request) {
+        Cliente cliente = clienteRepository.findByTelefone(telefone).orElseThrow(
+                () -> new ResourceNotFoundException("Cliente não encontrado."));
+
+        return agendar(cliente, request.servicoId(), request.barbeiroId(), request.horario());
+    }
+
+    private Agendamento agendar(Cliente cliente, Long servicoId, Long barbeiroId, LocalDateTime horario) {
+
+        Servico servico = servicoRepository.findById(servicoId).orElseThrow(
+                () -> new ResourceNotFoundException("Serviço indisponível."));
+        if (!servico.estaAtivo()) {
+            throw new ConflictException("Serviço indisponível.");
+        }
+
+        Barbeiro barbeiro = barbeiroRepository.findByIdForUpdate(barbeiroId).orElseThrow(
                 () -> new ResourceNotFoundException("Barbeiro não encontrado."));
 
         if (!barbeiro.isAtivo()) {
             throw new ConflictException("Barbeiro não está disponível para agendamentos.");
         }
 
-        validarBarbeiroEmAtendimento(barbeiro.getId(), null);
-        validarHorarioAgendamento(barbeiro.getId(), request.horario(), null);
+        disponibilidadeService.validarHorarioDisponivel(barbeiro, servico, horario, null);
 
         Agendamento agendamento = Agendamento.builder()
                 .cliente(cliente)
                 .servico(servico)
                 .barbeiro(barbeiro)
-                .horario(request.horario())
+                .horario(horario)
                 .status(StatusAtendimento.AGUARDANDO)
                 .build();
         return agendamentoRepository.save(agendamento);
@@ -81,10 +98,28 @@ public class AgendamentoService {
         return agendamentoRepository.findByClienteIdOrderByHorarioAsc(clienteId);
     }
 
+    @Transactional(readOnly = true)
+    public List<Agendamento> listarAgendamentosDoClienteAutenticado(String telefone) {
+        Cliente cliente = clienteRepository.findByTelefone(telefone).orElseThrow(
+                () -> new ResourceNotFoundException("Cliente não encontrado."));
+        return agendamentoRepository.findByClienteIdOrderByHorarioAsc(cliente.getId());
+    }
+
+    @Transactional
+    public Agendamento atualizarAgendamentoDoCliente(Long id, String telefone, AtualizarAgendamentoRequest request) {
+        Agendamento agendamento = buscarAgendamentoDoCliente(id, telefone);
+        return atualizarAgendamento(agendamento, request);
+    }
+
     @Transactional
     public Agendamento atualizarAgendamento(Long id, AtualizarAgendamentoRequest request){
         Agendamento agendamentoExistente = agendamentoRepository.findById(id).orElseThrow(
                 () -> new ResourceNotFoundException("Agendamento não encontrado."));
+
+        return atualizarAgendamento(agendamentoExistente, request);
+    }
+
+    private Agendamento atualizarAgendamento(Agendamento agendamentoExistente, AtualizarAgendamentoRequest request) {
 
         validarPodeAlterar(agendamentoExistente);
 
@@ -92,6 +127,9 @@ public class AgendamentoService {
         if (request.servicoId() != null) {
             servico = servicoRepository.findById(request.servicoId()).orElseThrow(
                 () -> new ResourceNotFoundException("Serviço indisponível."));
+            if (!servico.estaAtivo()) {
+                throw new ConflictException("Serviço indisponível.");
+            }
         }
 
         Barbeiro barbeiro = agendamentoExistente.getBarbeiro();
@@ -104,8 +142,8 @@ public class AgendamentoService {
         if (!barbeiro.isAtivo()) {
             throw new ConflictException("Barbeiro não está disponível para agendamentos.");
         }
-        validarBarbeiroEmAtendimento(barbeiro.getId(), agendamentoExistente.getId());
-        validarHorarioAgendamento(barbeiro.getId(), horario, agendamentoExistente.getId());
+        disponibilidadeService.validarHorarioDisponivel(
+                barbeiro, servico, horario, agendamentoExistente.getId());
 
         agendamentoExistente.setServico(servico);
         agendamentoExistente.setBarbeiro(barbeiro);
@@ -118,6 +156,10 @@ public class AgendamentoService {
     public void deletarAgendamento(Long id){
         Agendamento agendamento = agendamentoRepository.findById(id).orElseThrow(
                 () -> new ResourceNotFoundException("Agendamento não encontrado."));
+        deletarAgendamento(agendamento);
+    }
+
+    private void deletarAgendamento(Agendamento agendamento) {
         if (agendamento.getStatus() == StatusAtendimento.CANCELADO) {
             return;
         }
@@ -127,6 +169,21 @@ public class AgendamentoService {
         }
         agendamento.setStatus(StatusAtendimento.CANCELADO);
         agendamentoRepository.save(agendamento);
+    }
+
+    @Transactional
+    public void deletarAgendamentoDoCliente(Long id, String telefone) {
+        Agendamento agendamento = buscarAgendamentoDoCliente(id, telefone);
+        deletarAgendamento(agendamento);
+    }
+
+    private Agendamento buscarAgendamentoDoCliente(Long id, String telefone) {
+        Agendamento agendamento = agendamentoRepository.findById(id).orElseThrow(
+                () -> new ResourceNotFoundException("Agendamento não encontrado."));
+        if (!agendamento.getCliente().getTelefone().equals(telefone)) {
+            throw new ResourceNotFoundException("Agendamento não encontrado.");
+        }
+        return agendamento;
     }
 
     @Transactional
@@ -147,27 +204,6 @@ public class AgendamentoService {
                         null
                 ))
                 .toList();
-    }
-
-    private void validarHorarioAgendamento(Long barbeiroId, LocalDateTime horario, Long idIgnorado) {
-        boolean horarioOcupado = agendamentoRepository.existsHorarioOcupado(barbeiroId, horario, idIgnorado);
-
-        if (horarioOcupado) {
-            throw new ConflictException("Horário não disponível");
-        }
-
-    }
-
-    private void validarBarbeiroEmAtendimento(Long barbeiroId, Long idIgnorado) {
-        boolean barbeiroOcupado = agendamentoRepository.existsAtendimentoEmAberto(
-                barbeiroId,
-                StatusAtendimento.EM_ATENDIMENTO,
-                idIgnorado
-        );
-
-        if (barbeiroOcupado) {
-            throw new ConflictException("Barbeiro já está em atendimento.");
-        }
     }
 
     private void validarPodeAlterar(Agendamento agendamento) {

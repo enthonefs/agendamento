@@ -31,4 +31,18 @@ public class Servico {
     @DecimalMin(value = "0.00")
     @Column(name = "valor", precision = 10, scale = 2, nullable = false)
     private BigDecimal valor;
+
+    @Column(name = "duracao_minutos")
+    private Integer duracaoMinutos;
+
+    @Column(name = "ativo")
+    private Boolean ativo;
+
+    public int duracaoEfetivaEmMinutos() {
+        return duracaoMinutos == null || duracaoMinutos <= 0 ? 30 : duracaoMinutos;
+    }
+
+    public boolean estaAtivo() {
+        return ativo == null || ativo;
+    }
 }

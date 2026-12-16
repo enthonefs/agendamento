@@ -3,6 +3,7 @@ package com.org.agendamento.controller;
 import com.org.agendamento.infrastructure.entity.Barbeiro;
 import com.org.agendamento.infrastructure.entity.Cliente;
 import com.org.agendamento.infrastructure.entity.Servico;
+import com.org.agendamento.infrastructure.entity.PerfilUsuario;
 import com.org.agendamento.infrastructure.repository.AgendamentoRepository;
 import com.org.agendamento.infrastructure.repository.BarbeiroRepository;
 import com.org.agendamento.infrastructure.repository.ClienteRepository;
@@ -55,6 +56,7 @@ class ApiHttpIntegrationTest {
                 .nome("Cliente HTTP")
                 .telefone(TELEFONE)
                 .senha(passwordEncoder.encode(SENHA))
+                .perfil(PerfilUsuario.ADMIN)
                 .build());
         barbeiro = barbeiroRepository.save(Barbeiro.builder().nome("Barbeiro HTTP").ativo(true).build());
         servico = servicoRepository.save(Servico.builder().servico("Barba").valor(new java.math.BigDecimal("25.00")).build());

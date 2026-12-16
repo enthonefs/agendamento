@@ -7,6 +7,14 @@ import com.org.agendamento.infrastructure.entity.Barbeiro;
 import com.org.agendamento.infrastructure.entity.Cliente;
 import com.org.agendamento.infrastructure.entity.Servico;
 import com.org.agendamento.infrastructure.entity.StatusAtendimento;
+import com.org.agendamento.infrastructure.entity.JornadaBarbeiro;
+import com.org.agendamento.infrastructure.entity.BloqueioAgenda;
+import com.org.agendamento.business.dto.AgendamentoClienteRequest;
+import com.org.agendamento.business.dto.JornadaRequest;
+import com.org.agendamento.business.dto.BloqueioAgendaRequest;
+import com.org.agendamento.business.DisponibilidadeService;
+import com.org.agendamento.infrastructure.repository.JornadaBarbeiroRepository;
+import com.org.agendamento.infrastructure.repository.BloqueioAgendaRepository;
 import com.org.agendamento.infrastructure.exceptions.ConflictException;
 import com.org.agendamento.infrastructure.repository.AgendamentoRepository;
 import com.org.agendamento.infrastructure.repository.BarbeiroRepository;
@@ -20,6 +28,10 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,6 +55,15 @@ class AgendamentoServiceTest {
     @Autowired
     private BarbeiroRepository barbeiroRepository;
 
+    @Autowired
+    private JornadaBarbeiroRepository jornadaRepository;
+
+    @Autowired
+    private BloqueioAgendaRepository bloqueioRepository;
+
+    @Autowired
+    private DisponibilidadeService disponibilidadeService;
+
     private Cliente cliente;
     private Servico corte;
     private Servico barba;
@@ -52,6 +73,8 @@ class AgendamentoServiceTest {
     @BeforeEach
     void setUp() {
         agendamentoRepository.deleteAll();
+        bloqueioRepository.deleteAll();
+        jornadaRepository.deleteAll();
         clienteRepository.deleteAll();
         servicoRepository.deleteAll();
         barbeiroRepository.deleteAll();
@@ -249,5 +272,55 @@ class AgendamentoServiceTest {
                 agendamento.getId(), new AtualizarAgendamentoRequest(null, null,
                         LocalDateTime.now().plusDays(2))
         )).isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void deveBloquearAgendamentosComIntervalosSobrepostos() {
+        corte.setDuracaoMinutos(60);
+        servicoRepository.saveAndFlush(corte);
+        LocalDateTime horario = LocalDateTime.now().plusDays(2).withHour(10).withMinute(0).withSecond(0).withNano(0);
+
+        agendamentoService.agendar(new AgendamentoRequest(
+                cliente.getId(), corte.getId(), barbeiroCarlos.getId(), horario));
+
+        assertThatThrownBy(() -> agendamentoService.agendar(new AgendamentoRequest(
+                cliente.getId(), barba.getId(), barbeiroCarlos.getId(), horario.plusMinutes(30))))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void deveConsiderarJornadaEBloqueioNaDisponibilidade() {
+        LocalDate data = LocalDate.now().plusWeeks(2).with(DayOfWeek.MONDAY);
+        if (data.isBefore(LocalDate.now())) {
+            data = data.plusWeeks(1);
+        }
+        corte.setDuracaoMinutos(60);
+        servicoRepository.saveAndFlush(corte);
+        jornadaRepository.save(JornadaBarbeiro.builder()
+                .barbeiro(barbeiroCarlos)
+                .diaSemana(data.getDayOfWeek())
+                .inicio(LocalTime.of(9, 0))
+                .fim(LocalTime.of(12, 0))
+                .build());
+        bloqueioRepository.save(BloqueioAgenda.builder()
+                .barbeiro(barbeiroCarlos)
+                .inicio(LocalDateTime.of(data, LocalTime.of(10, 0)))
+                .fim(LocalDateTime.of(data, LocalTime.of(11, 0)))
+                .motivo("Folga")
+                .build());
+
+        List<?> horarios = disponibilidadeService.consultar(corte.getId(), barbeiroCarlos.getId(), data);
+
+        assertThat(horarios).hasSize(2);
+    }
+
+    @Test
+    void deveRecusarServicoInativo() {
+        corte.setAtivo(false);
+        servicoRepository.saveAndFlush(corte);
+
+        assertThatThrownBy(() -> agendamentoService.agendar(new AgendamentoRequest(
+                cliente.getId(), corte.getId(), barbeiroCarlos.getId(), LocalDateTime.now().plusDays(1))))
+                .isInstanceOf(ConflictException.class);
     }
 }
