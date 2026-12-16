@@ -16,7 +16,10 @@ Backend REST para um site de agendamento de serviços. O fluxo principal é: o c
 ## Regras de negócio atuais
 
 - Só barbeiros ativos podem receber novos agendamentos.
-- Um barbeiro não pode ter dois agendamentos no mesmo horário; profissionais diferentes podem trabalhar no mesmo horário.
+- Um barbeiro não pode ter agendamentos com intervalos sobrepostos; profissionais diferentes podem trabalhar no mesmo horário.
+- Serviços possuem duração e podem ser ativados ou desativados. Serviços antigos sem duração usam 30 minutos por compatibilidade.
+- Jornadas podem ser configuradas por dia e por múltiplos intervalos de horário para cada barbeiro.
+- Bloqueios de agenda representam folgas, pausas ou indisponibilidades temporárias.
 - Horários cancelados liberam o slot.
 - Apenas agendamentos `AGUARDANDO` podem ser reagendados ou cancelados pelo cliente.
 - Transições administrativas permitidas: `AGUARDANDO -> EM_ATENDIMENTO -> FINALIZADO` ou `AGUARDANDO -> CANCELADO`.
@@ -32,10 +35,16 @@ Backend REST para um site de agendamento de serviços. O fluxo principal é: o c
 | Consultar agenda do dia | GET | `/agendamento?data=2026-11-26` |
 | Consultar compromissos do cliente | GET | `/agendamento/cliente/{clienteId}` |
 | Criar agendamento | POST | `/agendamento` |
+| Criar agendamento do cliente autenticado | POST | `/agendamento/meu` |
+| Consultar agendamentos do cliente autenticado | GET | `/agendamento/meus` |
 | Reagendar | PUT | `/agendamento/{id}` |
 | Cancelar sem apagar histórico | DELETE | `/agendamento/{id}` |
 | Alterar status operacional | PATCH | `/agendamento/{id}/status?status=EM_ATENDIMENTO` |
 | Listar profissionais disponíveis para escolha | GET | `/barbeiro/ativos` |
+| Listar serviços ativos | GET | `/servico/ativos` |
+| Consultar horários disponíveis | GET | `/disponibilidade?servicoId=1&barbeiroId=2&data=2026-11-26` |
+| Configurar jornada do barbeiro | GET/POST/DELETE | `/barbeiro/{id}/jornada` |
+| Configurar bloqueios e folgas | GET/POST/DELETE | `/barbeiro/{id}/bloqueios` |
 | Login do cliente | POST | `/cliente/login` |
 
 O cadastro e a manutenção de clientes, serviços e barbeiros continuam disponíveis nos recursos `/cliente`, `/servico` e `/barbeiro`.
@@ -62,6 +71,5 @@ Para executar apenas os testes:
 ## Próximas evoluções antes de produção
 
 - Substituir a autenticação Basic por sessão segura ou tokens em cookie HttpOnly.
-- Restringir o acesso aos agendamentos do cliente autenticado, substituindo o `clienteId` exposto na URL.
-- Configurar política de cancelamento, duração do serviço, expediente e intervalos de disponibilidade.
 - Adicionar notificações de confirmação/lembrete.
+- Adicionar migração controlada para preencher explicitamente os perfis administrativos existentes.
