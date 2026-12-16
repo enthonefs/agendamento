@@ -53,11 +53,15 @@ public class DisponibilidadeService {
     }
 
     public void validarHorarioDisponivel(Barbeiro barbeiro, Servico servico,
-                                         LocalDateTime inicio, Long agendamentoIgnorado) {
+                                         LocalDateTime inicio, Long agendamentoIgnorado,
+                                         boolean exigirJornada) {
         LocalDateTime fim = inicio.plusMinutes(servico.duracaoEfetivaEmMinutos());
         List<JornadaBarbeiro> jornadas = jornadaRepository.findByBarbeiroIdAndDiaSemanaOrderByInicioAsc(
                 barbeiro.getId(), inicio.toLocalDate().getDayOfWeek());
 
+        if (jornadas.isEmpty() && exigirJornada) {
+            throw new ConflictException("Barbeiro ainda não possui jornada configurada.");
+        }
         if (!jornadas.isEmpty() && jornadas.stream().noneMatch(jornada ->
                 !inicio.toLocalTime().isBefore(jornada.getInicio())
                         && !fim.toLocalTime().isAfter(jornada.getFim()))) {
