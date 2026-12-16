@@ -5,10 +5,12 @@ import com.org.agendamento.infrastructure.entity.Barbeiro;
 import com.org.agendamento.infrastructure.entity.Cliente;
 import com.org.agendamento.infrastructure.entity.Servico;
 import com.org.agendamento.infrastructure.entity.PerfilUsuario;
+import com.org.agendamento.infrastructure.entity.JornadaBarbeiro;
 import com.org.agendamento.infrastructure.repository.AgendamentoRepository;
 import com.org.agendamento.infrastructure.repository.BarbeiroRepository;
 import com.org.agendamento.infrastructure.repository.ClienteRepository;
 import com.org.agendamento.infrastructure.repository.ServicoRepository;
+import com.org.agendamento.infrastructure.repository.JornadaBarbeiroRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +22,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -46,6 +49,7 @@ class ApiControllerIntegrationTest {
     @Autowired private BarbeiroRepository barbeiroRepository;
     @Autowired private ServicoRepository servicoRepository;
     @Autowired private AgendamentoRepository agendamentoRepository;
+    @Autowired private JornadaBarbeiroRepository jornadaRepository;
 
     private Cliente cliente;
     private Barbeiro barbeiro;
@@ -54,6 +58,7 @@ class ApiControllerIntegrationTest {
     @BeforeEach
     void prepararDados() {
         agendamentoRepository.deleteAll();
+        jornadaRepository.deleteAll();
         clienteRepository.deleteAll();
         barbeiroRepository.deleteAll();
         servicoRepository.deleteAll();
@@ -170,7 +175,14 @@ class ApiControllerIntegrationTest {
                 .perfil(PerfilUsuario.CLIENTE)
                 .build());
 
-        String horario = "2099-01-01T09:00:00";
+        LocalDate dataAgendamento = LocalDate.of(2099, 1, 1);
+        jornadaRepository.save(JornadaBarbeiro.builder()
+                .barbeiro(barbeiro)
+                .diaSemana(dataAgendamento.getDayOfWeek())
+                .inicio(java.time.LocalTime.of(9, 0))
+                .fim(java.time.LocalTime.of(12, 0))
+                .build());
+        String horario = dataAgendamento.atTime(9, 0).toString();
         String payloadLegado = String.format(
                 "{\"clienteId\":%d,\"servicoId\":%d,\"barbeiroId\":%d,\"horario\":\"%s\"}",
                 cliente.getId(), servico.getId(), barbeiro.getId(), horario);
@@ -218,5 +230,55 @@ class ApiControllerIntegrationTest {
                         .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
+    }
+
+    @Test
+    void clienteNaoDeveAcessarCatalogoAdministrativoCompleto() throws Exception {
+        Cliente clientePortal = clienteRepository.save(Cliente.builder()
+                .nome("Cliente Catalogo")
+                .telefone("81988888888")
+                .senha(passwordEncoder.encode("senha-nova"))
+                .perfil(PerfilUsuario.CLIENTE)
+                .build());
+
+        mockMvc.perform(get("/servico").with(httpBasic(clientePortal.getTelefone(), "senha-nova")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/servico/ativos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].ativo").value(true));
+    }
+
+    @Test
+    void deveConsultarDisponibilidadePublicaEProtegerConfiguracaoDaJornada() throws Exception {
+        String data = "2099-01-01";
+        clienteRepository.save(Cliente.builder()
+                .nome("Cliente Jornada")
+                .telefone("81988888888")
+                .senha(passwordEncoder.encode("senha-nova"))
+                .perfil(PerfilUsuario.CLIENTE)
+                .build());
+        mockMvc.perform(post("/barbeiro/{id}/jornada", barbeiro.getId())
+                        .with(httpBasic(TELEFONE, SENHA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format("""
+                                {"diaSemana":"%s","inicio":"09:00","fim":"10:00"}
+                                """, LocalDate.parse(data).getDayOfWeek())))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/disponibilidade")
+                        .param("servicoId", servico.getId().toString())
+                        .param("barbeiroId", barbeiro.getId().toString())
+                        .param("data", data))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].horario").value(data + "T09:00:00"));
+
+        mockMvc.perform(post("/barbeiro/{id}/jornada", barbeiro.getId())
+                        .with(httpBasic("81988888888", "senha-nova"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format("""
+                                {"diaSemana":"%s","inicio":"10:00","fim":"11:00"}
+                                """, LocalDate.parse(data).getDayOfWeek())))
+                .andExpect(status().isForbidden());
     }
 }

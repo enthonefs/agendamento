@@ -323,4 +323,13 @@ class AgendamentoServiceTest {
                 cliente.getId(), corte.getId(), barbeiroCarlos.getId(), LocalDateTime.now().plusDays(1))))
                 .isInstanceOf(ConflictException.class);
     }
+
+    @Test
+    void deveExigirJornadaParaAgendamentoDoCliente() {
+        assertThatThrownBy(() -> agendamentoService.agendarParaCliente(
+                cliente.getTelefone(),
+                new AgendamentoClienteRequest(
+                        corte.getId(), barbeiroCarlos.getId(), LocalDateTime.now().plusDays(1))))
+                .isInstanceOf(ConflictException.class);
+    }
 }
