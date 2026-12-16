@@ -20,6 +20,7 @@ Backend REST para um site de agendamento de serviços. O fluxo principal é: o c
 - Serviços possuem duração e podem ser ativados ou desativados. Serviços antigos sem duração usam 30 minutos por compatibilidade.
 - Jornadas podem ser configuradas por dia e por múltiplos intervalos de horário para cada barbeiro.
 - Bloqueios de agenda representam folgas, pausas ou indisponibilidades temporárias.
+- Clientes só podem confirmar agendamentos quando o barbeiro possui jornada configurada; o fluxo administrativo legado mantém compatibilidade.
 - Horários cancelados liberam o slot.
 - Apenas agendamentos `AGUARDANDO` podem ser reagendados ou cancelados pelo cliente.
 - Transições administrativas permitidas: `AGUARDANDO -> EM_ATENDIMENTO -> FINALIZADO` ou `AGUARDANDO -> CANCELADO`.
@@ -72,4 +73,6 @@ Para executar apenas os testes:
 
 - Substituir a autenticação Basic por sessão segura ou tokens em cookie HttpOnly.
 - Adicionar notificações de confirmação/lembrete.
-- Adicionar migração controlada para preencher explicitamente os perfis administrativos existentes.
+- Revisar a política operacional de criação e manutenção de contas `ADMIN`.
+
+As alterações estruturais do banco são controladas pela migração Flyway `V1__preparar_portal_cliente.sql`. Registros antigos sem perfil são migrados para `ADMIN` para preservar o dashboard; revise esses registros e altere os clientes que não devem manter acesso administrativo antes de disponibilizar o portal em produção.
