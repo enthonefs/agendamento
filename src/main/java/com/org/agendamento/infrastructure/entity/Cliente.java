@@ -33,7 +33,8 @@ public class Cliente {
     private String senha;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "perfil", length = 20)
-    private PerfilUsuario perfil;
+    @Column(name = "perfil", length = 20, nullable = false)
+    @Builder.Default
+    private PerfilUsuario perfil = PerfilUsuario.CLIENTE;
 
 }

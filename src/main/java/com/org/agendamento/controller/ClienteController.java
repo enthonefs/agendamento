@@ -4,6 +4,7 @@ import com.org.agendamento.business.ClienteService;
 import com.org.agendamento.business.dto.ClienteRequest;
 import com.org.agendamento.business.dto.ClienteResponse;
 import com.org.agendamento.business.dto.LoginRequest;
+import com.org.agendamento.business.dto.PerfilRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -41,6 +42,14 @@ public class ClienteController {
             @Valid @RequestBody ClienteRequest request
     ){
         return ResponseEntity.ok(ClienteResponse.from(service.atualizarCliente(id, request)));
+    }
+
+    @PatchMapping("/{id}/perfil")
+    public ResponseEntity<ClienteResponse> atualizarPerfil(
+            @PathVariable Long id,
+            @Valid @RequestBody PerfilRequest request
+    ) {
+        return ResponseEntity.ok(ClienteResponse.from(service.atualizarPerfil(id, request)));
     }
 
     @DeleteMapping("/{id}")

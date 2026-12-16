@@ -1,7 +1,6 @@
 package com.org.agendamento.infrastructure.config;
 
 import com.org.agendamento.infrastructure.repository.ClienteRepository;
-import com.org.agendamento.infrastructure.entity.PerfilUsuario;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,11 +31,7 @@ public class SecurityConfig {
         return telefone -> clienteRepository.findByTelefone(telefone)
                 .map(cliente -> User.withUsername(cliente.getTelefone())
                         .password(cliente.getSenha())
-                        // Registros antigos não tinham perfil e continuam sendo administrativos
-                        // durante a migração incremental do dashboard.
-                        .roles(cliente.getPerfil() == null
-                                ? PerfilUsuario.ADMIN.name()
-                                : cliente.getPerfil().name())
+                        .roles(cliente.getPerfil().name())
                         .build())
                 .orElseThrow(() -> new UsernameNotFoundException("Cliente não encontrado."));
     }
@@ -50,7 +45,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/cliente", "/cliente/login").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/barbeiro/ativos", "/servico", "/servico/ativos").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/barbeiro/ativos", "/servico/ativos").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/servico").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/disponibilidade").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/agendamento/meu").hasRole("CLIENTE")
@@ -62,6 +58,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/cliente/**", "/barbeiro/**", "/servico/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/cliente/**", "/barbeiro/**", "/servico/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/agendamento/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/cliente/*/perfil").hasRole("ADMIN")
                         .anyRequest().authenticated());
         return http.build();
     }

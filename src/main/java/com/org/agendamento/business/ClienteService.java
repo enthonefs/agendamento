@@ -11,6 +11,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import com.org.agendamento.business.dto.PerfilRequest;
 
 @Service
 @RequiredArgsConstructor
@@ -43,6 +44,13 @@ public class ClienteService {
         clienteExistente.setSenha(passwordEncoder.encode(request.senha()));
 
         return clienteRepository.saveAndFlush(clienteExistente);
+    }
+
+    public Cliente atualizarPerfil(Long id, PerfilRequest request) {
+        Cliente cliente = clienteRepository.findById(id).orElseThrow(
+                () -> new ResourceNotFoundException("Cliente não encontrado."));
+        cliente.setPerfil(request.perfil());
+        return clienteRepository.saveAndFlush(cliente);
     }
 
     public Cliente autenticar(LoginRequest request) {
