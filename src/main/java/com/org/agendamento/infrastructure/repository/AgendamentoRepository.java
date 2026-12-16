@@ -12,9 +12,14 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 
 public interface AgendamentoRepository extends JpaRepository<Agendamento, Long> {
+
+    @Override
+    @EntityGraph(attributePaths = {"cliente", "servico", "barbeiro"})
+    Optional<Agendamento> findById(Long id);
 
     @Override
     @EntityGraph(attributePaths = {"cliente", "servico", "barbeiro"})
